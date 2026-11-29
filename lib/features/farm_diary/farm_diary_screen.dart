@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/app_scope.dart';
 import '../../core/localization/app_strings.dart';
@@ -7,6 +11,7 @@ import '../../core/navigation/app_router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/transaction.dart';
+import '../../services/farm_report.dart';
 import '../../shared/widgets/common.dart';
 
 class FarmDiaryScreen extends StatefulWidget {
@@ -29,12 +34,39 @@ class _FarmDiaryScreenState extends State<FarmDiaryScreen>
     super.dispose();
   }
 
+  /// Отчёт за текущий год: HTML-файл, фермер сам выбирает, кому отправить.
+  Future<void> _shareReport(BuildContext context) async {
+    final s = AppScope.of(context);
+    final l = context.l;
+    try {
+      final year = DateTime.now().year;
+      final html = farmReportHtml(s.farm, l, year: year);
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}${Platform.pathSeparator}agro_ai_report_$year.html');
+      await f.writeAsString(html);
+      await SharePlus.instance.share(ShareParams(
+        files: [XFile(f.path, mimeType: 'text/html')],
+        subject: '${l.t('report_title')} $year',
+      ));
+    } catch (e) {
+      if (context.mounted) showSnack(context, '${l.t('error')}: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l;
     return Scaffold(
       appBar: AppBar(
         title: Text(l.t('farm_diary')),
+        actions: [
+          IconButton(
+            key: const Key('farm_report'),
+            tooltip: l.t('report_btn'),
+            icon: const Icon(Icons.summarize_outlined),
+            onPressed: () => _shareReport(context),
+          ),
+        ],
         bottom: TabBar(
           controller: _tabs,
           tabs: [

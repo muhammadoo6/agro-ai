@@ -26,11 +26,15 @@ class DayForecast {
     required this.rainMm,
     required this.et0Mm,
     required this.code,
+    this.humidity = 0,
   });
 
   final DateTime date;
   final double tMax, tMin, rainMm, et0Mm;
   final int code;
+
+  /// Средняя влажность воздуха за день, %.
+  final double humidity;
 }
 
 class Weather {
@@ -68,6 +72,36 @@ enum IrrigationAdvice { skipRain, waterNeeded, normal, heat, frost }
   return (advice: IrrigationAdvice.normal, mm: deficit < 0 ? 0 : deficit);
 }
 
+/// Болезни и вредители, риск которых зависит от погоды.
+enum DiseaseRisk { lateBlight, rust, mildew, spiderMite }
+
+/// Агрометеорологические правила на 3 дня вперёд (упрощённые, по FAO/учебникам):
+/// * фитофтороз — прохладно (10…25 °C) и сыро (дождь или влажность ≥ 85%) 2+ дня;
+/// * ржавчина хлебных злаков — 12…25 °C с дождём или влажностью ≥ 80% 2+ дня;
+/// * мучнистая роса — тепло (20…30 °C), влажно 60–85%, без сильного дождя;
+/// * паутинный клещ — жара ≥ 33 °C и сухо (≤ 1 мм) все 3 дня.
+List<DiseaseRisk> diseaseRisks(List<DayForecast> days) {
+  final next = days.take(3).toList();
+  if (next.isEmpty) return const [];
+  bool wet(DayForecast d, double h) => d.rainMm >= 2 || d.humidity >= h;
+  final out = <DiseaseRisk>[];
+  if (next.where((d) => d.tMin >= 10 && d.tMax <= 25 && wet(d, 85)).length >= 2) {
+    out.add(DiseaseRisk.lateBlight);
+  }
+  if (next.where((d) => d.tMax >= 12 && d.tMax <= 25 && wet(d, 80)).length >= 2) {
+    out.add(DiseaseRisk.rust);
+  }
+  if (next.where((d) =>
+          d.tMax >= 20 && d.tMax <= 30 && d.humidity >= 60 && d.humidity < 85 && d.rainMm < 2)
+      .length >= 2) {
+    out.add(DiseaseRisk.mildew);
+  }
+  if (next.length == 3 && next.every((d) => d.tMax >= 33 && d.rainMm <= 1)) {
+    out.add(DiseaseRisk.spiderMite);
+  }
+  return out;
+}
+
 /// Прогноз Open-Meteo (бесплатно, без ключа; данные CC BY 4.0).
 class WeatherService {
   WeatherService({http.Client? client}) : _http = client ?? http.Client();
@@ -89,7 +123,7 @@ class WeatherService {
       'longitude': '$lon',
       'current': 'temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m',
       'daily':
-          'temperature_2m_max,temperature_2m_min,precipitation_sum,et0_fao_evapotranspiration,weather_code',
+          'temperature_2m_max,temperature_2m_min,precipitation_sum,et0_fao_evapotranspiration,weather_code,relative_humidity_2m_mean',
       'timezone': 'Asia/Dushanbe',
       'forecast_days': '5',
     });
@@ -120,6 +154,9 @@ class WeatherService {
             rainMm: at('precipitation_sum', i),
             et0Mm: at('et0_fao_evapotranspiration', i),
             code: ((d['weather_code'] as List)[i] as num?)?.toInt() ?? 0,
+            humidity: d.containsKey('relative_humidity_2m_mean')
+                ? at('relative_humidity_2m_mean', i)
+                : 0,
           ),
       ],
       fetchedAt: DateTime.now(),

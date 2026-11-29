@@ -187,6 +187,24 @@ class _WeatherCardState extends State<WeatherCard> {
                     ],
                   ),
                 ),
+                for (final r in diseaseRisks(w.days))
+                  Container(
+                    key: Key('risk_${r.name}'),
+                    margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.coronavirus_outlined, color: AppColors.warning),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(l.t('risk_${r.name}'))),
+                      ],
+                    ),
+                  ),
               ],
             );
           },
