@@ -19,6 +19,19 @@ class OfflineDiagnoser {
   static const produceSumMin = 0.5;
   static const produceBestMin = 0.3;
 
+  /// Фото, где больше трети кадра — зелень (лист, куст): урожаем считаем
+  /// только при очень уверенном ответе, иначе куст картошки станет «яблоком».
+  static const leafPhotoRatio = 0.35;
+  static const produceOnLeafPhotoMin = 0.75;
+
+  /// «Здоров» с уверенностью ниже этого порога и заметной болезнью рядом
+  /// показываем как «возможно, болезнь» — лучше осмотреть, чем пропустить.
+  static const healthySureMin = 0.85;
+  static const suspectDiseaseMin = 0.2;
+
+  /// Без подсказки культура должна набрать не меньше этого, иначе просим выбрать.
+  static const cropSureMin = 0.6;
+
   /// Если цвета листа на фото меньше этой доли — это не лист (клубень, плод, земля).
   static const minLeafRatio = 0.08;
 
@@ -114,12 +127,15 @@ class OfflineDiagnoser {
         );
 
     // 0) Урожай (клубень, плод, овощ): модель уверенно называет, что это.
+    final hinted = base.cropKeyFromHint(cropHint) != null;
+    final greenPhoto = leafRatio >= leafPhotoRatio;
     if (labels.any(isProduce)) {
+      final produceMin = hinted ? 0.9 : (greenPhoto ? produceOnLeafPhotoMin : minConfidence);
       var best = -1;
       for (var i = 0; i < p.length; i++) {
         if (best < 0 || p[i] > p[best]) best = i;
       }
-      if (best >= 0 && isProduce(labels[best]) && p[best] >= minConfidence) {
+      if (best >= 0 && isProduce(labels[best]) && p[best] >= produceMin) {
         return _produceScan(labels[best], p[best].clamp(0.0, 1.0), imagePath, lang, plotId);
       }
       // Вероятность делится между похожими плодами (помидор/гранат/яблоко)
@@ -131,7 +147,9 @@ class OfflineDiagnoser {
         produceSum += p[i];
         if (bestProduce < 0 || p[i] > p[bestProduce]) bestProduce = i;
       }
-      if (bestProduce >= 0 &&
+      if (!hinted &&
+          !greenPhoto &&
+          bestProduce >= 0 &&
           produceSum >= produceSumMin &&
           p[bestProduce] >= produceBestMin) {
         return _produceScan(
@@ -210,7 +228,63 @@ class OfflineDiagnoser {
       );
     }
 
-    final info = base.info(labels[top]);
+    // 3) Без подсказки: модель путает культуры (картошка ↔ яблоня) — не выдаём
+    //    уверенный ответ, а просим выбрать культуру.
+    if (cropKey == null) {
+      final byCrop = <String, double>{};
+      for (var i = 0; i < p.length; i++) {
+        if (!isLeafClass(labels[i])) continue;
+        final c = DiseaseBase.cropKeyOf(labels[i]);
+        byCrop[c] = (byCrop[c] ?? 0) + p[i];
+      }
+      final topCrop = DiseaseBase.cropKeyOf(labels[top]);
+      if ((byCrop[topCrop] ?? 0) < cropSureMin) {
+        final crops = byCrop.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+        return _askCrop(
+          [for (final e in crops.take(3)) if (e.value > 0.05)
+            '${base.cropName(e.key, lang)} — ${(e.value * 100).round()}%'],
+          conf, imagePath, lang, plotId);
+      }
+    }
+
+    var info = base.info(labels[top]);
+
+    // 4) «Здоров», но не уверенно, а рядом болезнь той же культуры — предупреждаем.
+    if (info.healthy && conf < healthySureMin) {
+      final sick = order
+          .where((i) =>
+              isLeafClass(labels[i]) &&
+              !labels[i].toLowerCase().endsWith('___healthy') &&
+              DiseaseBase.cropKeyOf(labels[i]) == info.cropKey)
+          .toList();
+      if (sick.isNotEmpty && p[sick.first] >= suspectDiseaseMin) {
+        final d = base.info(labels[sick.first]);
+        final crop = base.cropName(d.cropKey, lang);
+        return PlantScan(
+          id: newId(),
+          imagePath: imagePath,
+          date: DateTime.now(),
+          plotId: plotId,
+          cropName: crop,
+          diagnosis: ru
+              ? '$crop: возможно, ${d.nameIn(lang)}'
+              : '$crop: эҳтимол, ${d.nameIn(lang)}',
+          isHealthy: false,
+          confidence: p[sick.first].clamp(0.0, 1.0),
+          severity: Severity.low,
+          symptoms: d.symptomsIn(lang),
+          recommendations: [
+            ru
+                ? 'Модель не уверена, что растение здорово: ${(conf * 100).round()}% «здоров», ${(p[sick.first] * 100).round()}% «${d.nameIn(lang)}». Осмотрите листья и снимите больной лист крупно ещё раз.'
+                : 'Модел боварӣ надорад, ки растанӣ солим аст: ${(conf * 100).round()}% «солим», ${(p[sick.first] * 100).round()}% «${d.nameIn(lang)}». Баргҳоро аз наздик бинед ва барги беморро боз акс гиред.',
+            ...d.treatmentIn(lang),
+          ],
+          prevention: d.preventionIn(lang),
+          source: ScanSource.model,
+        );
+      }
+    }
+    info = base.info(labels[top]);
     return PlantScan(
       id: newId(),
       imagePath: imagePath,
@@ -231,6 +305,36 @@ class OfflineDiagnoser {
       symptoms: info.symptomsIn(lang),
       recommendations: info.treatmentIn(lang),
       prevention: info.preventionIn(lang),
+      source: ScanSource.model,
+    );
+  }
+
+  /// Культура не ясна — просим выбрать её и снять ещё раз.
+  PlantScan _askCrop(
+      List<String> candidates, double conf, String imagePath, String lang, String? plotId) {
+    final ru = lang == 'ru';
+    return PlantScan(
+      id: newId(),
+      imagePath: imagePath,
+      date: DateTime.now(),
+      plotId: plotId,
+      diagnosis: ru ? 'Выберите культуру и снимите ещё раз' : 'Зироатро интихоб кунед ва боз акс гиред',
+      isHealthy: false,
+      confidence: conf,
+      severity: Severity.none,
+      symptoms: candidates,
+      recommendations: ru
+          ? [
+              'Модель не уверена, какое это растение. Варианты выше.',
+              'Нажмите на культуру над кнопкой «Скан» (например, «Картофель») — тогда модель сравнит только болезни этой культуры.',
+              'Снимайте один лист крупно, при дневном свете.',
+            ]
+          : [
+              'Модел боварӣ надорад, ки ин кадом растанӣ аст. Вариантҳо дар боло.',
+              'Дар болои тугмаи «Скан» зироатро интихоб кунед (масалан, «Картошка») — модел танҳо бемориҳои ҳамон зироатро муқоиса мекунад.',
+              'Як баргро наздик ва дар рӯшноии рӯз акс гиред.',
+            ],
+      prevention: const [],
       source: ScanSource.model,
     );
   }

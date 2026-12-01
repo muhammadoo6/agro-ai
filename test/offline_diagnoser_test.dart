@@ -229,4 +229,41 @@ void main() {
       expect(v.recommendations.join(' '), contains('ЛИСТ'));
     });
   });
+
+  group('safety: no confident wrong answers', () {
+    test('mostly green photo: weak produce guess does not turn a plant into a fruit', () {
+      const labels = ['Potato___Late_blight', 'Potato___healthy', 'Produce___apple'];
+      final od = OfflineDiagnoser(FakeClassifier(labels, const [0.3, 0.1, 0.6]), base);
+      final s = od.interpret(probs: const [0.3, 0.1, 0.6], imagePath: '/a.jpg', lang: 'ru', leafRatio: 0.7);
+      expect(s.isProduce, isFalse);
+      expect(s.diagnosis, isNot(contains('Яблоко')));
+    });
+
+    test('unsure healthy with a disease nearby is shown as possible disease', () {
+      const labels = ['Potato___Late_blight', 'Potato___healthy'];
+      final od = OfflineDiagnoser(FakeClassifier(labels, const [0.3, 0.7]), base);
+      final s = od.interpret(probs: const [0.3, 0.7], imagePath: '/a.jpg', lang: 'ru');
+      expect(s.isHealthy, isFalse);
+      expect(s.diagnosis, contains('возможно'));
+      expect(s.severity, Severity.low);
+    });
+
+    test('sure healthy stays healthy', () {
+      const labels = ['Potato___Late_blight', 'Potato___healthy'];
+      final od = OfflineDiagnoser(FakeClassifier(labels, const [0.05, 0.95]), base);
+      expect(od.interpret(probs: const [0.05, 0.95], imagePath: '/a.jpg', lang: 'ru').isHealthy, isTrue);
+    });
+
+    test('crops mixed up (potato vs apple) → asks to choose the crop', () {
+      const labels = ['Potato___Late_blight', 'Potato___healthy', 'Apple___healthy', 'Apple___Apple_scab'];
+      const p = [0.32, 0.1, 0.55, 0.03];
+      final od = OfflineDiagnoser(FakeClassifier(labels, p), base);
+      final s = od.interpret(probs: p, imagePath: '/a.jpg', lang: 'ru');
+      expect(s.diagnosis, 'Выберите культуру и снимите ещё раз');
+      expect(s.symptoms.join(' '), contains('Картофель'));
+      // С выбранной культурой ответ даётся по картошке.
+      final h = od.interpret(probs: p, imagePath: '/a.jpg', lang: 'ru', cropHint: 'Картофель');
+      expect(h.diagnosis, contains('Фитофтороз'));
+    });
+  });
 }

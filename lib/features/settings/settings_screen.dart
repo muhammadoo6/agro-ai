@@ -12,7 +12,7 @@ import 'data_screen.dart';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
-  static const appVersion = '2.5.0';
+  static const appVersion = '2.6.0';
 
   @override
   Widget build(BuildContext context) {

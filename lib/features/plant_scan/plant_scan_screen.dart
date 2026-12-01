@@ -193,8 +193,28 @@ class _PlantScanScreenState extends State<PlantScanScreen> {
                         ),
                       ],
                       const SizedBox(height: 16),
+                      if (s.offline != null) ...[
+                        Text(l.t('scan_pick_crop'),
+                            style: Theme.of(context).textTheme.labelLarge),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final c in s.offline!.cropNames(s.settings.value.languageCode))
+                              ChoiceChip(
+                                label: Text(c),
+                                selected: _cropHint.text.trim() == c,
+                                onSelected: (on) =>
+                                    setState(() => _cropHint.text = on ? c : ''),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       TextField(
                         controller: _cropHint,
+                        onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
                           labelText: l.t('scan_crop_hint'),
                           prefixIcon: const Icon(Icons.eco_outlined),
