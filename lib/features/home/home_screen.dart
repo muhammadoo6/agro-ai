@@ -130,6 +130,20 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    Card(
+                      child: ListTile(
+                        key: const Key('open_dose'),
+                        leading: const CircleAvatar(
+                          backgroundColor: Color(0xFFE8F5E9),
+                          child: Icon(Icons.science_outlined, color: AppColors.primary),
+                        ),
+                        title: Text(l.t('dose_title')),
+                        subtitle: Text(l.t('dose_hint')),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => AppRouter.doseCalculator(context),
+                      ),
+                    ),
                     if (hasMoney) ...[
                       SectionHeader(l.t('finance_6m')),
                       Card(

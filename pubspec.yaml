@@ -2,7 +2,7 @@ name: agro_ai
 description: "Agro AI — ёрдамчии рақамии деҳқони тоҷик: қитъаҳо, обёрӣ, скани растанӣ бо AI, дафтари хоҷагӣ ва донишнома."
 publish_to: 'none'
 
-version: 2.6.0+8
+version: 2.7.0+9
 
 environment:
   sdk: ^3.9.0
@@ -24,6 +24,7 @@ dependencies:
   sqflite: any
   path: any
   timezone: ^0.11.2
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_lints: ^6.0.0

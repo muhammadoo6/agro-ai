@@ -11,6 +11,7 @@ import '../../features/plots/crop_cycle_form_screen.dart';
 import '../../features/plots/plot_detail_screen.dart';
 import '../../features/plots/plot_form_screen.dart';
 import '../../features/settings/settings_screen.dart';
+import '../../features/tools/dose_calculator_screen.dart';
 import '../../models/crop_cycle.dart';
 import '../../models/harvest.dart';
 import '../../models/irrigation.dart';
@@ -34,6 +35,9 @@ class AppRouter {
   static Future<void> cycleForm(BuildContext c,
           {required String plotId, CropCycle? cycle}) =>
       _push(c, CropCycleFormScreen(plotId: plotId, cycle: cycle));
+
+  static Future<void> doseCalculator(BuildContext c) =>
+      _push(c, const DoseCalculatorScreen());
 
   static Future<void> irrigation(BuildContext c) =>
       _push(c, const IrrigationScreen());

@@ -176,3 +176,17 @@ String weatherEmoji(int code) {
   if (code >= 95) return '⛈️';
   return '🌡️';
 }
+
+/// Можно ли сегодня опрыскивать (упрощённые агрономические правила):
+/// ветер ≥ 15 км/ч — снос; дождь ≥ 2 мм сегодня — смоет; < 10 °C — слабо действует;
+/// жара ≥ 27 °C — только утром или вечером.
+enum SprayAdvice { ok, coolHours, wind, rain, cold }
+
+SprayAdvice sprayAdvice(Weather w) {
+  final today = w.days.isEmpty ? null : w.days.first;
+  if (w.wind >= 15) return SprayAdvice.wind;
+  if ((today?.rainMm ?? 0) >= 2) return SprayAdvice.rain;
+  if ((today?.tMax ?? w.temp) < 10) return SprayAdvice.cold;
+  if ((today?.tMax ?? w.temp) >= 27) return SprayAdvice.coolHours;
+  return SprayAdvice.ok;
+}

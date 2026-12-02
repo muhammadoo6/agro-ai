@@ -136,6 +136,15 @@ class ScanResultScreen extends StatelessWidget {
               onPressed: () => AppRouter.cropGuide(context, guide),
             ),
           ],
+          if (!scan.isHealthy && scan.recommendations.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const Key('open_dose_from_scan'),
+              icon: const Icon(Icons.science_outlined),
+              label: Text(l.t('dose_title')),
+              onPressed: () => AppRouter.doseCalculator(context),
+            ),
+          ],
           const SizedBox(height: 16),
           Text(
             l.t('ai_disclaimer'),

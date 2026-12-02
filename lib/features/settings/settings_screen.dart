@@ -1,10 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_scope.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/validation/validators.dart';
 import '../../data/remote/claude_api_client.dart' show ClaudeApiException;
 import '../../data/repositories/settings_repository.dart';
+import '../../services/update_service.dart';
 import '../../shared/widgets/common.dart';
 import '../home/home_screen.dart' show loadDemoFarm;
 import 'data_screen.dart';
@@ -12,7 +15,7 @@ import 'data_screen.dart';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
-  static const appVersion = '2.6.0';
+  static const appVersion = '2.7.0';
 
   @override
   Widget build(BuildContext context) {
@@ -253,8 +256,54 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: Text('${l.t('version')} $appVersion'),
               ),
             ),
+            // Обновление вне магазина — только Android-онлайн (в офлайн-версии нет интернета,
+            // на iPhone обновляет App Store / TestFlight).
+            if (!s.config.isOffline && defaultTargetPlatform == TargetPlatform.android)
+              Card(
+                child: ListTile(
+                  key: const Key('check_update'),
+                  leading: const Icon(Icons.system_update_outlined),
+                  title: Text(l.t('update_check')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _checkUpdate(context),
+                ),
+              ),
           ],
         ),
+      ),
+    );
+  }
+
+  Future<void> _checkUpdate(BuildContext context) async {
+    final l = context.l;
+    final messenger = ScaffoldMessenger.of(context);
+    UpdateInfo? info;
+    try {
+      info = await UpdateService().check(appVersion);
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l.t('update_error'))));
+      return;
+    }
+    if (!context.mounted) return;
+    if (info == null) {
+      messenger.showSnackBar(SnackBar(content: Text(l.t('update_none'))));
+      return;
+    }
+    final url = info.url;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l.f('update_found', [info!.version])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.t('cancel'))),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+            },
+            child: Text(l.t('update_download')),
+          ),
+        ],
       ),
     );
   }

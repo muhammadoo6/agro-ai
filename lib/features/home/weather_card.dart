@@ -187,6 +187,31 @@ class _WeatherCardState extends State<WeatherCard> {
                     ],
                   ),
                 ),
+                Builder(builder: (context) {
+                  final sp = sprayAdvice(w);
+                  final color = switch (sp) {
+                    SprayAdvice.ok => AppColors.primary,
+                    SprayAdvice.coolHours => AppColors.warning,
+                    _ => AppColors.expense,
+                  };
+                  return Container(
+                    key: Key('spray_${sp.name}'),
+                    margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.science_outlined, color: color),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(l.f('spray_${sp.name}', [w.wind.round()]))),
+                      ],
+                    ),
+                  );
+                }),
                 for (final r in diseaseRisks(w.days))
                   Container(
                     key: Key('risk_${r.name}'),
